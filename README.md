@@ -11,7 +11,7 @@ Or download the EaglerForge mod and upload it into EaglerForge.
 | On-Screen Keyboard (Draggable) |
 | Switch (1/2) Support (Not Thoroughly Tested, Uses Xbox Mapping) |
 | Xbox Controller Support |
-| PlayStation Controller Support |
+| PlayStation Controller Support (TouchPad Also Supported) |
 | Customizable Controls |
 | Control Profiles |
 | DeadZone Support |
