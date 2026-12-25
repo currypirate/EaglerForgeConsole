@@ -1,21 +1,49 @@
-A Controller Mod For EaglerForge
+# Eaglercraft Controller Mod Injector & Eaglerforge Console Mod
 
-Xbox Controllers                     PlayStation Controllers
+A mod that allows you to play Eaglercraft with a controller.
 
-Jump - A                             Jump - Cross
-Sneak - B                            Sneak - Circle
-Drop item - X                        Drop item - Square
-Inventory - Y                        Inventory - Triangle
-Previous slot - LB                   Previous slot - L1
-Next slot - RB                       Next slot - R1
-Use / place - LT                     Use / place - L2
-Attack / mine - RT                   Attack / mine - R2
-On-screen keyboard - View            On-screen keyboard - Share/Create
-Pause / close - Menu                 Pause / close - Options
-Sprint - L3                          Sprint - L3
-Cursor mode - R3                     Cursor mode - R3
-Change view - D-Up                   Change view - D-Up
-Chat - D-Down                        Chat - D-Down
-Menu: click - A                      Menu: click - Cross
-Menu: back - B                       Menu: back - Circle
-Menu: shift - X                      Menu: shift - Square
+## Controller Mappings
+
+### Xbox Controllers
+
+| Action | Button |
+| :--- | :--- |
+| Jump | A |
+| Sneak | B |
+| Drop item | X |
+| Inventory | Y |
+| Previous slot | LB |
+| Next slot | RB |
+| Use / place | LT |
+| Attack / mine | RT |
+| On-screen keyboard | View |
+| Pause / close | Menu |
+| Sprint | L3 |
+| Cursor mode | R3 |
+| Change view | D-Up |
+| Chat | D-Down |
+| Menu: click | A |
+| Menu: back | B |
+| Menu: shift | X |
+
+### PlayStation Controllers
+
+| Action | Button |
+| :--- | :--- |
+| Jump | Cross |
+| Sneak | Circle |
+| Drop item | Square |
+| Inventory | Triangle |
+| Previous slot | L1 |
+| Next slot | R1 |
+| Use / place | L2 |
+| Attack / mine | R2 |
+| On-screen keyboard | Share/Create |
+| Pause / close | Options |
+| Sprint | L3 |
+| Cursor mode | R3 |
+| Change view | D-Up |
+| Chat | D-Down |
+| Menu: click | Cross |
+| Menu: back | Circle |
+| Menu: shift | Square |
