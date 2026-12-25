@@ -1,7 +1,17 @@
-// Controller support (Xbox, PlayStation, Nintendo Switch) for EaglercraftX 1.8: EaglerForge mod or userscript
+// Controller support for EaglerForge (version 5)
+window.__padForce = true;
+// Controller support for Eaglercraft 1.8 / 1.12
 (function () {
   if (window.__padMod) return;
   window.__padMod = true;
+
+  const isEagler = () => !!(window.__padForce || window.eaglercraftXOpts || window.eaglercraftOpts || /eagler/i.test(document.title + location.href));
+  // keep the game's picture readable so menus can be recognised (must run before the game starts)
+  const realGetContext = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (type, opts) {
+    if (/webgl/.test(type) && isEagler()) opts = Object.assign({}, opts, { preserveDrawingBuffer: true });
+    return realGetContext.call(this, type, opts);
+  };
 
   // [id, label, default button, key info [key, code, keyCode]]
   const ACTIONS = [
@@ -17,7 +27,10 @@
     ["cursorMode", "Cursor mode", 11],
     ["view", "Change view", 12, ["F5", "F5", 116]],
     ["chat", "Chat", 13, ["t", "KeyT", 84]],
-    ["menuClick", "Menu: click", 0], ["menuBack", "Menu: back", 1], ["menuShift", "Menu: shift", 2]
+    ["debug", "Debug screen (F3)", 14, ["F3", "F3", 114]],
+    ["tablist", "Player list (Tab)", 15, ["Tab", "Tab", 9]],
+    ["pick", "Pick block", -1],
+    ["menuClick", "Menu: click", 0], ["menuBack", "Menu: back", 1], ["menuSplit", "Menu: split / place one", 2], ["menuShift", "Menu: quick move", 3]
   ];
   const MOVE = { w: ["w", "KeyW", 87], a: ["a", "KeyA", 65], s: ["s", "KeyS", 83], d: ["d", "KeyD", 68] };
   const NAMES = {
@@ -37,11 +50,14 @@
     if (saved && saved.profiles && saved.profiles.length) cfg = Object.assign(cfg, saved);
   } catch (e) {}
   // settings saved by the older version lack the newer actions
+  cfg.profiles.forEach(p => { if (p.binds.menuSplit === undefined) delete p.binds.menuShift; });
   cfg.profiles.forEach(p => p.binds = Object.assign(newProfile("").binds, p.binds));
   const save = () => { try { localStorage.setItem(STORE, JSON.stringify(cfg)); } catch (e) {} };
   const profile = () => cfg.profiles[cfg.current] || cfg.profiles[0];
 
   const held = {};
+  let lastPressed = "nothing", drag = null;
+  const backKey = () => cfg.backKey === "grave" ? ["`", "Backquote", 192] : ["Escape", "Escape", 27];
   let prev = [], last = performance.now(), forceCursor = false, waiting = null, padId = "";
   let cx = innerWidth / 2, cy = innerHeight / 2, shift = false;
 
@@ -143,13 +159,16 @@
     const scroll = panel.scrollTop;
     panel.textContent = "";
     panel.append(
+      row("Mod version 5"),
       row("CONTROLLER SETTINGS", b("Close", () => setTimeout(() => openPanel(false)))),
       row("Profile: " + p.name,
         b("Next", () => cfg.current = (cfg.current + 1) % cfg.profiles.length),
         b("New", () => { cfg.profiles.push(newProfile("Profile " + (cfg.profiles.length + 1))); cfg.current = cfg.profiles.length - 1; }),
         b("Rename", () => { const n = prompt("Profile name", p.name); if (n) p.name = n.slice(0, 20); }),
-        b("Del", () => { if (cfg.profiles.length > 1) { cfg.profiles.splice(cfg.current, 1); cfg.current = 0; } })),
+        b("Delete", () => { if (cfg.profiles.length > 1) { cfg.profiles.splice(cfg.current, 1); cfg.current = 0; } })),
       row("On-screen keyboard", b(cfg.osk ? "ON" : "OFF", () => cfg.osk = !cfg.osk)),
+      row("Back button sends", b(cfg.backKey === "grave" ? "` key" : "Esc", () => cfg.backKey = cfg.backKey === "grave" ? "esc" : "grave")),
+      row("Last pressed: " + lastPressed),
       row("Button names", b(cfg.style, () => cfg.style = { auto: "xbox", xbox: "ps", ps: "switch", switch: "auto" }[cfg.style])),
       row("PlayStation touchpad", b(touchStatus, connectTouchpad)),
       row("Screen: " + String(screenName()).split(".").pop().slice(0, 24)),
@@ -182,7 +201,8 @@
   function mouse(type, button, dx, dy) {
     target().dispatchEvent(new MouseEvent(type, {
       bubbles: true, cancelable: true, button: button || 0,
-      clientX: cx, clientY: cy, screenX: cx, screenY: cy, movementX: dx || 0, movementY: dy || 0
+      clientX: cx, clientY: cy, screenX: cx, screenY: cy,
+      buttons: (held.mouse0 ? 1 : 0) | (held.mouse2 ? 2 : 0), movementX: dx || 0, movementY: dy || 0
     }));
   }
   function click(button, down) {
@@ -219,8 +239,24 @@
     }
     t.dispatchEvent(make("keyup", num, 0));
   }
+  function moveOsk(x, y) {
+    osk.style.left = Math.max(0, Math.min(innerWidth - osk.offsetWidth, x)) + "px";
+    osk.style.top = Math.max(0, Math.min(innerHeight - osk.offsetHeight, y)) + "px";
+    osk.style.bottom = "auto";
+    osk.style.transform = "none";
+  }
+  function grab(x, y) {
+    const r = osk.getBoundingClientRect();
+    drag = { x: x - r.left, y: y - r.top };
+  }
   function drawOsk() {
     osk.textContent = "";
+    const bar = el("div", "cursor:move;touch-action:none;background:#555;border:2px solid #000;padding:5px;margin:0 0 4px", "= drag to move =");
+    bar.dataset.bar = "1";
+    bar.addEventListener("pointerdown", e => { e.preventDefault(); grab(e.clientX, e.clientY); bar.setPointerCapture(e.pointerId); });
+    bar.addEventListener("pointermove", e => { if (drag && bar.hasPointerCapture(e.pointerId)) moveOsk(e.clientX - drag.x, e.clientY - drag.y); });
+    bar.addEventListener("pointerup", () => drag = null);
+    osk.append(bar);
     ["1234567890-", "qwertyuiop", "asdfghjkl'", "zxcvbnm,./?!"].forEach(line => {
       const r = el("div");
       for (let c of line) {
@@ -245,7 +281,7 @@
 
   // ---------- which menu is open ----------
   // returns a screen name, "none" in the world, or null if this build can't tell us
-  function screenName() {
+  function modScreen() {
     const api = window.ModAPI;
     if (!api) return null;
     try {
@@ -260,6 +296,77 @@
     } catch (e) {}
     return null;
   }
+  let seen = { name: null, field: false, x: 0, y: 0, u: 1 }, lastScan = 0;
+  const copy = document.createElement("canvas");
+
+  function scan() {
+    const src = Array.from(document.querySelectorAll("canvas")).filter(c => !root.contains(c))
+      .sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
+    if (!src || !src.width || document.pointerLockElement) return { name: "none", field: false };
+    const W = copy.width = src.width, H = copy.height = src.height;
+    const g = copy.getContext("2d", { willReadFrequently: true });
+    g.drawImage(src, 0, 0);
+    const d = g.getImageData(0, 0, W, H).data;
+    const at = (x, y) => { const i = (Math.floor(y) * W + Math.floor(x)) * 4; return [d[i], d[i + 1], d[i + 2]]; };
+    const black = (x, y) => Math.max(...at(x, y)) < 30;
+    const face = (x, y) => { const m = Math.max(...at(x, y)); return m > 40 && m < 225; };
+
+    // does a menu button (w by 20 GUI pixels) start at x, y?
+    function button(x, y, w, u) {
+      if (y < 0 || y + 20 * u >= H || x < 0 || x + w * u >= W) return false;
+      let good = 0, total = 0;
+      for (const f of [0.04, 0.25, 0.75, 0.96]) {
+        const px = x + w * u * f;
+        good += black(px, y + u / 2) + black(px, y + 19.5 * u) + face(px, y + 2 * u);
+        total += 3;
+      }
+      good += black(x + u / 2, y + 10 * u) + black(x + (w - 0.5) * u, y + 10 * u);
+      return good >= (total + 2) * 0.85;
+    }
+
+    const found = { name: "unknown", field: false };
+    const mid = W / 2;
+    search: for (let u = 6; u >= 1; u--) {
+      const left = mid - 100 * u;
+      if (left < 0) continue;
+      for (let y = 1; y < H - 20 * u; y++) {
+        if (!black(mid, y) || black(mid, y - 1) || !button(left, y, 200, u)) continue;
+        const halves = dy => button(left, y + dy * u, 98, u) && button(mid + 2 * u, y + dy * u, 98, u);
+        let name = null, below = 0;
+        if (button(left, y + 24 * u, 200, u) && halves(84)) { name = "GuiMainMenu"; below = 108; }
+        else if (button(left, y + 96 * u, 200, u) && (halves(72) || halves(24))) { name = "GuiIngameMenu"; below = 120; }
+        if (name) {
+          Object.assign(found, { name, x: left, y: y + below * u, u });
+          break search;
+        }
+      }
+    }
+
+    // a text box: light grey outline with black inside
+    const grey = (x, y) => at(x, y).every(v => v > 154 && v < 166);
+    for (const col of [0.5, 0.58, 0.42]) {
+      const x = Math.floor(W * col);
+      for (let y = 0; y < H - 8 && !found.field; y++) {
+        if (!grey(x, y) || !black(x, y + 7)) continue;
+        let run = 0;
+        for (let i = -90; i <= 90; i += 6) if (x + i >= 0 && x + i < W && grey(x + i, y)) run++;
+        if (run >= 28) found.field = true;
+      }
+    }
+    return found;
+  }
+
+  // an EaglerForge build can tell us directly; otherwise look at the picture
+  function screenName() {
+    const known = modScreen();
+    if (known !== null) return known;
+    if (performance.now() - lastScan > 300) {
+      lastScan = performance.now();
+      try { seen = scan(); } catch (e) { seen = { name: null, field: false }; }
+    }
+    return seen.name;
+  }
+
   const isMain = n => /MainMenu|^title|main_?menu/i.test(n || "");
   const isPause = n => /IngameMenu|ingame_?menu|pause/i.test(n || "");
   const isTyping = n => /chat|CreateWorld|AddServer|ServerAddress|EditProfile|profile|DirectConnect|RenameWorld|EditSign|ScreenBook/i.test(n || "");
@@ -307,21 +414,58 @@
     mouse("mousemove", 0, dx, dy);
   }
 
+  // ---------- D-pad menu navigation ----------
+  let inContainer = false, repeatAt = 0;
+
+  // inside our own settings and keyboard: jump to the nearest button that way
+  function jump(box, dx, dy) {
+    let best = null, score = Infinity;
+    box.querySelectorAll("button").forEach(btn => {
+      const r = btn.getBoundingClientRect();
+      const x = r.left + r.width / 2 - cx, y = r.top + r.height / 2 - cy;
+      const along = x * dx + y * dy, across = Math.abs(x * dy) + Math.abs(y * dx);
+      if (along > 6 && along + across * 3 < score) { best = btn; score = along + across * 3; }
+    });
+    if (!best) return;
+    best.scrollIntoView({ block: "nearest" });
+    const r = best.getBoundingClientRect();
+    moveCursor(r.left + r.width / 2 - cx, r.top + r.height / 2 - cy);
+  }
+
+  // in game menus: step one slot (inventories) or one button (other menus)
+  function step(dx, dy) {
+    if (panel.style.display !== "none") return jump(panel, dx, dy);
+    if (osk.style.display !== "none") return jump(osk, dx, dy);
+    const r = window.devicePixelRatio || 1;
+    let g = 1;
+    while (innerWidth * r / (g + 1) >= 320 && innerHeight * r / (g + 1) >= 240) g++;
+    const name = screenName();
+    const slots = /Inventory|Crafting|Chest|Furnace|Container|Creative|Brewing|Enchant|Anvil|Merchant|Hopper|Dispenser|Beacon/i.test(name || "") ||
+      (inContainer && !isMain(name) && !isPause(name));
+    moveCursor(dx * (slots ? 18 : 102) * g / r, dy * (slots ? 18 : 24) * g / r);
+  }
+
   // ---------- home screen button ----------
   function placeHome() {
     const name = screenName();
     const show = (isMain(name) || isPause(name)) && panel.style.display === "none";
     home.style.display = show ? "block" : "none";
     if (!show) return;
-    // copy Minecraft's automatic GUI scaling to sit under Options / Edit Profile
-    const r = window.devicePixelRatio || 1, W = innerWidth * r, H = innerHeight * r;
-    let s = 1;
-    while (W / (s + 1) >= 320 && H / (s + 1) >= 240) s++;
-    const u = s / r;
-    Object.assign(home.style, {
-      left: (innerWidth - 200 * u) / 2 + "px", top: (Math.ceil(H / s) / 4 + (isMain(name) ? 156 : 128)) * u + "px",
-      width: 200 * u + "px", height: 20 * u + "px"
-    });
+    const r = window.devicePixelRatio || 1;
+    let left, top, u;
+    if (modScreen() === null) {
+      const c = Array.from(document.querySelectorAll("canvas")).filter(c => !root.contains(c))
+        .sort((a, b) => b.clientWidth - a.clientWidth)[0];
+      const box = c.getBoundingClientRect(), k = box.width / c.width;
+      u = seen.u * k; left = box.left + seen.x * k; top = box.top + seen.y * k;
+    } else {
+      const W = innerWidth * r, H = innerHeight * r;
+      let g = 1;
+      while (W / (g + 1) >= 320 && H / (g + 1) >= 240) g++;
+      u = g / r; left = (innerWidth - 200 * u) / 2;
+      top = (Math.ceil(H / g) / 4 + (isMain(name) ? 156 : 128)) * u;
+    }
+    Object.assign(home.style, { left: left + "px", top: top + "px", width: 200 * u + "px", height: 20 * u + "px" });
     if (home.dataset.u !== String(u)) { home.dataset.u = u; home.textContent = ""; home.append(pix("Controller Settings", u)); }
   }
 
@@ -337,13 +481,13 @@
     requestAnimationFrame(frame);
     const dt = Math.min((now - last) / 1000, 0.05);
     last = now;
-    if (!document.body) return;
+    if (!document.body || !isEagler()) return;
     // in fullscreen only children of the fullscreen element are visible
     const fs = document.fullscreenElement;
     const host = fs && fs.tagName !== "CANVAS" ? fs : document.body;
     if (root.parentNode !== host) host.append(root, dot);
     placeHome();
-    const typing = isTyping(screenName());
+    const typing = modScreen() !== null ? isTyping(modScreen()) : !!seen.field;
     if (typing !== wasTyping) { wasTyping = typing; showOsk(typing); }
 
     const pads = Array.from(navigator.getGamepads()).filter(Boolean);
@@ -353,6 +497,16 @@
 
     const p = profile();
     const b = pad.buttons.map(x => x.pressed || x.value > 0.3);
+    if (pad.mapping !== "standard") {
+      const ax = pad.axes;
+      let x = 0, y = 0;
+      if (ax.length > 9 && Math.abs(ax[9]) <= 1.01) {
+        // single "hat" axis: eight directions from -1 (up) clockwise to 1
+        const dir = Math.round((ax[9] + 1) * 3.5);
+        x = [0, 1, 1, 1, 0, -1, -1, -1][dir]; y = [-1, -1, 0, 1, 1, 1, 0, -1][dir];
+      } else if (ax.length === 8) { x = Math.round(ax[6]); y = Math.round(ax[7]); }
+      [y < 0, y > 0, x < 0, x > 0].forEach((v, i) => b[12 + i] = !!b[12 + i] || v);
+    }
     const tapped = i => b[i] && !prev[i];
     const on = id => !!b[p.binds[id]];
     const tap = id => tapped(p.binds[id]);
@@ -360,6 +514,9 @@
     // the Switch 2 Pro can show up unmapped, with the right stick on axes 3 and 5
     const raw2 = !pad.mapping && /2069/.test(padId);
     const lx = axis(pad.axes[0]), ly = axis(pad.axes[1]), rx = axis(pad.axes[raw2 ? 3 : 2]), ry = axis(pad.axes[raw2 ? 5 : 3]);
+
+    const fresh = b.findIndex((v, n) => v && !prev[n]);
+    if (fresh >= 0) lastPressed = label(fresh) + " (" + fresh + ")";
 
     if (waiting) {
       const i = b.findIndex((v, n) => v && !prev[n]);
@@ -391,6 +548,13 @@
       dot.style.top = cy + "px";
       if (mx || my) moveCursor(mx, my);
 
+      // D-pad: one step per press, repeating while held
+      const dpad = [[12, 0, -1], [13, 0, 1], [14, -1, 0], [15, 1, 0]].find(d => b[d[0]]);
+      if (dpad && (tapped(dpad[0]) || now >= repeatAt)) {
+        repeatAt = now + (tapped(dpad[0]) ? 350 : 130);
+        step(dpad[1], dpad[2]);
+      }
+
       // the click button presses our own buttons first, otherwise the game
       const under = document.elementFromPoint(cx, cy);
       const mine = under && root.contains(under);
@@ -402,6 +566,10 @@
       }
       const pressed = tap("menuClick") || tapped(17);
       if (button && pressed) button.click();
+      // hold the click button on the keyboard's top bar to carry it around
+      if (pressed && mine && under.dataset.bar) grab(cx, cy);
+      if (drag && (on("menuClick") || b[17])) moveOsk(cx - drag.x, cy - drag.y);
+      else if (tapped(p.binds.menuClick) === false && !on("menuClick") && prev[p.binds.menuClick]) drag = null;
       if (panel.style.display !== "none") {
         releaseAll();
         if (ry) panel.scrollTop += ry * 600 * dt;
@@ -410,17 +578,21 @@
         Object.keys(held).forEach(n => {
           if (held[n] && !["esc", "inv", "sneak", "mouse0", "mouse2"].includes(n)) key(n, held[n], false);
         });
-        click(0, (on("menuClick") || !!b[17]) && !mine);
-        click(2, on("use"));
+        // Shift goes down before the click so the game sees a shift-click
         key("sneak", ["Shift", "ShiftLeft", 16], on("menuShift"));
-        key("inv", ["e", "KeyE", 69], on("inv") && !overlay);
-        key("esc", ["Escape", "Escape", 27], on("esc") || (on("menuBack") && !overlay));
+        click(0, (on("menuClick") || on("menuShift") || !!b[17]) && !mine && !drag);
+        click(2, (on("menuSplit") || on("use")) && !mine);
+        key("inv", ["e", "KeyE", 69], on("inv") && !overlay && p.binds.inv !== p.binds.menuShift);
+        key("esc", backKey(), on("esc") || (on("menuBack") && !overlay));
         if (tap("menuBack") && osk.style.display !== "none") osk.style.display = "none";
       }
     } else {
+      if (tap("inv") || tap("use")) inContainer = true;
+      if (tap("esc")) inContainer = false;
       const move = { w: ly < 0, s: ly > 0, a: lx < 0, d: lx > 0 };
       for (const n in move) key(n, MOVE[n], move[n]);
-      ACTIONS.filter(a => a[3]).forEach(a => key(a[0], a[3], on(a[0])));
+      ACTIONS.filter(a => a[3]).forEach(a => key(a[0], a[0] === "esc" ? backKey() : a[3], on(a[0])));
+      click(1, on("pick"));
       if (rx || ry) mouse("mousemove", 0, rx * Math.abs(rx) * p.look * dt, ry * Math.abs(ry) * p.look * dt * (p.invertY ? -1 : 1));
       click(0, on("attack"));
       click(2, on("use"));
